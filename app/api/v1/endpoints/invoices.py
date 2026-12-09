@@ -8,6 +8,7 @@ from app.models.concert import Concert
 from app.models.invoice import Invoice
 from app.schemas.invoice import ReservationCreate, ReservationRead
 from app.services.reservation_service import create_reservation
+from app.api.v1.endpoints.ratings import get_rating_stats_for_concerts
 
 router = APIRouter(tags=["reservations"])
 
@@ -69,13 +70,19 @@ def get_my_reservations(
         .filter(Invoice.user_id == current_user.id)
         .all()
     )
-    
-    # Packages the reservation metadata alongside the full concert object
+
+    concert_ids = [row.Concert.id for row in results]
+    rating_stats = get_rating_stats_for_concerts(db, concert_ids, user_id=current_user.id)
+
+    # Packages the reservation metadata alongside the full concert object and rating summary
     return [
         {
             "seats": row.seats,
             "reservation_date": row.created_at,
-            "concert": row.Concert
+            "concert": row.Concert,
+            "average_rating": rating_stats.get(row.Concert.id, {}).get("average_rating"),
+            "rating_count": rating_stats.get(row.Concert.id, {}).get("rating_count", 0),
+            "user_rating": rating_stats.get(row.Concert.id, {}).get("user_rating"),
         }
         for row in results
     ]

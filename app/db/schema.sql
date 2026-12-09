@@ -61,8 +61,9 @@ CREATE TABLE concerts (
     description    TEXT         NOT NULL,
     genre          VARCHAR(50)  NOT NULL,
     owner_id       VARCHAR(36)  NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
-    capacity       INTEGER      NOT NULL CHECK (capacity > 0),
-    reserved_count INTEGER      NOT NULL DEFAULT 0,
+    capacity           INTEGER      NOT NULL CHECK (capacity > 0),
+    max_seats_per_user INTEGER      NOT NULL DEFAULT 4 CHECK (max_seats_per_user > 0 AND max_seats_per_user <= capacity),
+    reserved_count     INTEGER      NOT NULL DEFAULT 0,
     image_url      TEXT,
     cancelled      BOOLEAN      NOT NULL DEFAULT FALSE,
     created_at     DATE         NOT NULL DEFAULT CURRENT_DATE,
@@ -75,7 +76,7 @@ CREATE TABLE reservations (
     id         VARCHAR(36) PRIMARY KEY,
     concert_id    VARCHAR(36) NOT NULL REFERENCES concerts(id) ON DELETE CASCADE,
     user_id    VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-    seats      INTEGER     NOT NULL CHECK (seats > 0 AND seats <= 4),
+    seats      INTEGER     NOT NULL CHECK (seats > 0),
     created_at DATE        NOT NULL DEFAULT CURRENT_DATE
 );
 
@@ -86,6 +87,17 @@ CREATE TABLE comments (
     user_id    VARCHAR(36) NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     text       TEXT        NOT NULL,
     created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+-- 9. ratings
+CREATE TABLE ratings (
+    id         VARCHAR(36)  PRIMARY KEY,
+    concert_id VARCHAR(36)  NOT NULL REFERENCES concerts(id) ON DELETE CASCADE,
+    user_id    VARCHAR(36)  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating     NUMERIC(2,1) NOT NULL CHECK (rating >= 0 AND rating <= 5 AND (rating * 2) = FLOOR(rating * 2)),
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_ratings_concert_user UNIQUE (concert_id, user_id)
 );
 
 -- -----------------------------------------------------------------------------
@@ -99,6 +111,8 @@ CREATE INDEX idx_reservations_concert_id   ON reservations(concert_id);
 CREATE INDEX idx_reservations_user_id   ON reservations(user_id);
 CREATE INDEX idx_comments_concert_id       ON comments(concert_id);
 CREATE INDEX idx_comments_user_id       ON comments(user_id);
+CREATE INDEX idx_ratings_concert_id        ON ratings(concert_id);
+CREATE INDEX idx_ratings_user_id           ON ratings(user_id);
 
 -- -----------------------------------------------------------------------------
 -- Mock Data Insert Query

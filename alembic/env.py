@@ -21,6 +21,7 @@ from app.models.auth import Role, UserRole, RefreshToken, RevokedToken
 from app.models.concert import Concert
 from app.models.invoice import Invoice
 from app.models.comment import Comment
+from app.models.rating import Rating
 
 config = context.config
 

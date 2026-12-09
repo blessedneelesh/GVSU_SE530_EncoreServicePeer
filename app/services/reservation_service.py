@@ -9,11 +9,11 @@ def create_reservation(db: Session, concert_id: str, user_id: str, seats: int):
     Safely creates a reservation, checking capacity and seat limits.
     Uses 'with_for_update()' to lock the row and prevent race conditions.
     """
-    # 1. Syntax check: Max 4 seats per transaction
-    if seats < 1 or seats > 4:
+    # 1. Syntax check: At least 1 seat per transaction
+    if seats < 1:
         raise HTTPException(
-            status_code=status.HTTP_400_BAD_REQUEST, 
-            detail="You can only reserve between 1 and 4 seats per request."
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="You must reserve at least 1 seat."
         )
 
     # 2. Lock the specific concert row first
@@ -32,16 +32,18 @@ def create_reservation(db: Session, concert_id: str, user_id: str, seats: int):
             detail="This concert has been cancelled."
         )
 
-    # 4. Scalper check: Limit 4 total seats per user per show (Fixes #3: returns 409 Conflict)
+    # 4. Scalper check: Enforce the concert's max_seats_per_user limit (409 Conflict)
+    max_per_user = concert.max_seats_per_user
     existing_seats = db.query(func.sum(Invoice.seats)).filter(
         Invoice.concert_id == concert_id,
         Invoice.user_id == user_id
     ).scalar() or 0  # .scalar() returns None if no rows exist, default to 0
 
-    if existing_seats + seats > 4:
+    if existing_seats + seats > max_per_user:
+        ticket_word = "ticket" if max_per_user == 1 else "tickets"
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT,
-            detail=f"Limit 4 tickets per user. You already have {existing_seats} tickets for this show."
+            detail=f"Limit {max_per_user} {ticket_word} per user for this show. You already have {existing_seats} reserved."
         )
 
     # 5. Business Rule: Check capacity (409 Conflict)

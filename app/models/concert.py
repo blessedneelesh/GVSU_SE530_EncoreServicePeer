@@ -23,6 +23,7 @@ class Concert(Base):
     owner_id: Mapped[str] = mapped_column(String(36), ForeignKey("users.id", ondelete="RESTRICT"), nullable=False, index=True)
     
     capacity: Mapped[int] = mapped_column(Integer, nullable=False)
+    max_seats_per_user: Mapped[int] = mapped_column(Integer, server_default=text("4"), default=4, nullable=False)
     reserved_count: Mapped[int] = mapped_column(Integer, server_default=text("0"), nullable=False)
     image_url: Mapped[str | None] = mapped_column(Text, nullable=True)
     cancelled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"), nullable=False)
@@ -31,6 +32,7 @@ class Concert(Base):
 
     __table_args__ = (
         CheckConstraint("capacity > 0", name="chk_capacity_positive"),
+        CheckConstraint("max_seats_per_user > 0 AND max_seats_per_user <= capacity", name="chk_max_seats_per_user"),
         CheckConstraint("reserved_count >= 0 AND reserved_count <= capacity", name="chk_reserved_count"),
         CheckConstraint("mood IN ('Sad', 'Angry', 'Happy')", name="chk_mood_valid")
     )

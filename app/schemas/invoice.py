@@ -5,9 +5,8 @@ from pydantic import BaseModel, ConfigDict, Field
 class ReservationCreate(BaseModel):
     # Notice concert_id is intentionally missing here per the teammate's request!
     seats: int = Field(
-        ge=1, 
-        le=4, 
-        description="A user can only reserve between 1 and 4 seats per request."
+        ge=1,
+        description="Number of seats to reserve (must be at least 1)."
     )
 
 class ReservationRead(BaseModel):
