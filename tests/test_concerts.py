@@ -178,6 +178,18 @@ def test_list_is_public(anon_client, make_concert):
     assert concert.id in {c["id"] for c in res.json()}
 
 
+def test_list_filters_by_owner_id(client, owner, make_user, make_concert):
+    mine = make_concert(owner_id=owner.id, title="Mine")
+    other = make_concert(owner_id=make_user().id, title="Other")
+
+    res = client.get(f"{BASE}/", params={"owner_id": owner.id})
+
+    assert res.status_code == 200
+    ids = {c["id"] for c in res.json()}
+    assert mine.id in ids
+    assert other.id not in ids
+
+
 # ---------------------------------------------------------------- GET one
 
 def test_read_returns_the_concert(client, make_concert):
@@ -314,6 +326,14 @@ def test_update_capacity_below_reserved_count_returns_409(client, owner, make_co
     res = client.patch(f"{BASE}/{concert.id}", json={"capacity": 5})
 
     assert res.status_code == 409
+
+
+def test_update_max_seats_above_capacity_returns_400(client, owner, make_concert):
+    concert = make_concert(owner_id=owner.id, capacity=10, max_seats_per_user=4)
+
+    res = client.patch(f"{BASE}/{concert.id}", json={"max_seats_per_user": 15})
+
+    assert res.status_code == 400
 
 
 def test_update_requires_authentication(anon_client, make_concert):

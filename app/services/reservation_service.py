@@ -1,3 +1,4 @@
+from datetime import UTC, datetime
 from sqlalchemy.orm import Session
 from sqlalchemy import func
 from fastapi import HTTPException, status
@@ -30,6 +31,13 @@ def create_reservation(db: Session, concert_id: str, user_id: str, seats: int):
         raise HTTPException(
             status_code=status.HTTP_409_CONFLICT, 
             detail="This concert has been cancelled."
+        )
+
+    # 3b. Business Rule: Cannot book a concert in the past (409 Conflict)
+    if concert.date < datetime.now(UTC).date():
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Cannot reserve seats for a past concert."
         )
 
     # 4. Scalper check: Enforce the concert's max_seats_per_user limit (409 Conflict)

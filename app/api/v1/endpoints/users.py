@@ -111,7 +111,8 @@ def delete_me(
             concert.reserved_count = max(0, concert.reserved_count - int(seat_total or 0))
 
     # Concerts reference users.id with ON DELETE RESTRICT, so remove owned concerts first.
-    db.query(Concert).filter(Concert.owner_id == current_user.id).delete(synchronize_session=False)
+    # synchronize_session="fetch" evicts deleted concerts from the SQLAlchemy identity map.
+    db.query(Concert).filter(Concert.owner_id == current_user.id).delete(synchronize_session="fetch")
 
     # Deleting the user cascades to user_roles, refresh_tokens, revoked_tokens, reservations, and comments.
     db.delete(current_user)

@@ -174,11 +174,44 @@ def test_cancelled_concert_is_409(client, db, make_concert):
     assert seats_held(db, concert.id) == 0
 
 
-@pytest.mark.xfail(strict=True, reason="Past-date rule not in reservation_service yet (asked Noah)")
 def test_past_concert_is_409(client, make_concert):
     yesterday = datetime.now(UTC).date() - timedelta(days=1)
 
     assert client.post(url(make_concert(date=yesterday).id), json={"seats": 1}).status_code == 409
+
+
+def test_get_concert_attendees_returns_booked_users(client, db, booker, make_user, make_concert, hold_seats):
+    concert = make_concert()
+    other = make_user(username="guest_attendee")
+    hold_seats(concert, booker, 2)
+    hold_seats(concert, other, 3)
+
+    res = client.get(f"/api/v1/concerts/{concert.id}/attendees")
+
+    assert res.status_code == 200
+    body = res.json()
+    by_user = {row["user_id"]: row for row in body}
+    assert by_user[booker.id]["seats"] == 2
+    assert by_user[other.id]["username"] == "guest_attendee"
+    assert by_user[other.id]["seats"] == 3
+
+
+def test_get_my_reservations_returns_users_bookings(client, make_app, booker, make_concert, hold_seats):
+    concert = make_concert(title="Booked Show")
+    other_concert = make_concert(title="Unbooked Show")
+    hold_seats(concert, booker, 2)
+
+    res = client.get("/api/v1/users/me/reservations")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body) == 1
+    assert body[0]["seats"] == 2
+    assert body[0]["concert"]["id"] == concert.id
+    assert body[0]["concert"]["title"] == "Booked Show"
+    assert body[0]["concert"]["id"] != other_concert.id
+
+    anon = TestClient(make_app(invoices.router))
+    assert anon.get("/api/v1/users/me/reservations").status_code == 401
 
 
 def test_unknown_concert_is_404(client):
