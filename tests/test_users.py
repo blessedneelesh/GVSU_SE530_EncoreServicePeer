@@ -107,25 +107,36 @@ def test_update_rejects_duplicate_username_and_email(client, make_user):
 
 
 def test_change_password_updates_hash(client, me, db):
-    me.password_hash = hash_password("OldPass123")
+    me.password_hash = hash_password("OldPass123!")
     db.commit()
 
     res = client.put(
         "/api/v1/users/me/password",
-        json={"current_password": "OldPass123", "new_password": "NewPass456"},
+        json={"current_password": "OldPass123!", "new_password": "NewPass456!"},
     )
     assert res.status_code == 200
     db.refresh(me)
-    assert verify_password("NewPass456", me.password_hash) is True
+    assert verify_password("NewPass456!", me.password_hash) is True
 
 
-def test_change_password_rejects_wrong_current_password(client, me, db):
-    me.password_hash = hash_password("OldPass123")
+def test_change_password_rejects_weak_new_password(client, me, db):
+    me.password_hash = hash_password("OldPass123!")
     db.commit()
 
     res = client.put(
         "/api/v1/users/me/password",
-        json={"current_password": "WrongPass1", "new_password": "NewPass456"},
+        json={"current_password": "OldPass123!", "new_password": "NewPass456"},
+    )
+    assert res.status_code == 422
+
+
+def test_change_password_rejects_wrong_current_password(client, me, db):
+    me.password_hash = hash_password("OldPass123!")
+    db.commit()
+
+    res = client.put(
+        "/api/v1/users/me/password",
+        json={"current_password": "WrongPass1!", "new_password": "NewPass456!"},
     )
     assert res.status_code == 400
 

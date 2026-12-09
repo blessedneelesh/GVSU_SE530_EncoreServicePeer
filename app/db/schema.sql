@@ -89,6 +89,17 @@ CREATE TABLE comments (
     created_at TIMESTAMP   NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
+-- 9. ratings
+CREATE TABLE ratings (
+    id         VARCHAR(36)  PRIMARY KEY,
+    concert_id VARCHAR(36)  NOT NULL REFERENCES concerts(id) ON DELETE CASCADE,
+    user_id    VARCHAR(36)  NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    rating     NUMERIC(2,1) NOT NULL CHECK (rating >= 0 AND rating <= 5 AND (rating * 2) = FLOOR(rating * 2)),
+    created_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP    NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT uq_ratings_concert_user UNIQUE (concert_id, user_id)
+);
+
 -- -----------------------------------------------------------------------------
 -- Indexes (For faster querying)
 -- -----------------------------------------------------------------------------
@@ -100,6 +111,8 @@ CREATE INDEX idx_reservations_concert_id   ON reservations(concert_id);
 CREATE INDEX idx_reservations_user_id   ON reservations(user_id);
 CREATE INDEX idx_comments_concert_id       ON comments(concert_id);
 CREATE INDEX idx_comments_user_id       ON comments(user_id);
+CREATE INDEX idx_ratings_concert_id        ON ratings(concert_id);
+CREATE INDEX idx_ratings_user_id           ON ratings(user_id);
 
 -- -----------------------------------------------------------------------------
 -- Mock Data Insert Query

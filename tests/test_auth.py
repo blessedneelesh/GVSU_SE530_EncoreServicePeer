@@ -12,7 +12,7 @@ from app.core.security import hash_password, hash_refresh_token, utcnow
 from app.models.auth import RefreshToken
 from app.models.user import User
 
-PASSWORD = "Encore123"
+PASSWORD = "Encore123!"
 USER_KEYS = {"id", "name", "username", "email", "bio", "joined_date"}
 
 # A tiny protected route, so tests can check whether an access token still works.
@@ -74,8 +74,16 @@ def test_register_duplicate_username_is_409(client, make_user):
     assert res.status_code == 409
 
 
-def test_register_weak_password_is_422(client):
-    res = client.post("/api/v1/auth/register", json=signup_body(password="password"))
+@pytest.mark.parametrize("weak_password", [
+    "password",      # missing uppercase, number, special
+    "Encore123",     # missing special character
+    "encore123!",    # missing uppercase
+    "ENCORE123!",    # missing lowercase
+    "EncorePass!",   # missing number
+    "En1!",          # too short
+])
+def test_register_weak_password_is_422(client, weak_password):
+    res = client.post("/api/v1/auth/register", json=signup_body(password=weak_password))
     assert res.status_code == 422
 
 

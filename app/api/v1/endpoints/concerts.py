@@ -10,8 +10,34 @@ from app.models.user import User
 from app.schemas.concert import ConcertCreate, ConcertUpdate
 from app.services.concert_service import get_concert_by_id, cancel_concert, update_concert
 from app.services.integrations.weather import get_weather_for_venue
+from app.api.v1.endpoints.ratings import get_rating_stats_for_concerts
 
 router = APIRouter(prefix="/concerts", tags=["concerts"])
+
+
+def _serialize_concert(concert: Concert, rating_info: dict | None = None) -> dict:
+    info = rating_info or {}
+    return {
+        "id": concert.id,
+        "title": concert.title,
+        "venue": concert.venue,
+        "city": concert.city,
+        "state": concert.state,
+        "date": concert.date,
+        "time": concert.time,
+        "description": concert.description,
+        "genre": concert.genre,
+        "owner_id": concert.owner_id,
+        "capacity": concert.capacity,
+        "max_seats_per_user": concert.max_seats_per_user,
+        "reserved_count": concert.reserved_count,
+        "image_url": concert.image_url,
+        "cancelled": concert.cancelled,
+        "created_at": concert.created_at,
+        "mood": concert.mood,
+        "average_rating": info.get("average_rating"),
+        "rating_count": info.get("rating_count", 0),
+    }
 
 
 @router.post("/", status_code=status.HTTP_201_CREATED)
@@ -65,13 +91,17 @@ def list_concerts(
     if owner_id:
         query = query.filter(Concert.owner_id == str(owner_id))
         
-    return query.all()
+    concerts = query.all()
+    stats = get_rating_stats_for_concerts(db, [c.id for c in concerts])
+    return [_serialize_concert(c, stats.get(c.id)) for c in concerts]
 
 
 @router.get("/{concert_id}", status_code=status.HTTP_200_OK)
 def read_concert(concert_id: UUID, db: Session = Depends(get_db)):
     """Fetch a specific concert by ID."""
-    return get_concert_by_id(db=db, concert_id=str(concert_id))
+    concert = get_concert_by_id(db=db, concert_id=str(concert_id))
+    stats = get_rating_stats_for_concerts(db, [concert.id])
+    return _serialize_concert(concert, stats.get(concert.id))
 
 
 @router.patch("/{concert_id}/cancel", status_code=status.HTTP_200_OK)

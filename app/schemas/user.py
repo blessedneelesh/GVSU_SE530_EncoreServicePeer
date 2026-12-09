@@ -21,6 +21,22 @@ Bio = Annotated[str, StringConstraints(strip_whitespace=True, max_length=500)]
 # 128 max keeps someone from making the server hash a megabyte-long "password"
 Password = Annotated[str, Field(min_length=8, max_length=128)]
 
+
+def _validate_password_complexity(v: str) -> str:
+    missing = []
+    if not any(c.islower() for c in v):
+        missing.append("a lowercase letter")
+    if not any(c.isupper() for c in v):
+        missing.append("an uppercase letter")
+    if not any(c.isdigit() for c in v):
+        missing.append("a number")
+    if not any(not c.isalnum() and not c.isspace() for c in v):
+        missing.append("a special character")
+    if missing:
+        raise ValueError("Password must contain " + ", ".join(missing))
+    return v
+
+
 class _Input(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -41,16 +57,7 @@ class UserCreate(_Input):
     @field_validator("password")
     @classmethod
     def password_complexity(cls, v: str) -> str:
-        missing = []
-        if not any(c.islower() for c in v):
-            missing.append("a lowercase letter")
-        if not any(c.isupper() for c in v):
-            missing.append("a uppercase letter")
-        if not any(c.isdigit() for c in v):
-            missing.append("a number")
-        if missing:
-            raise ValueError(f"Password must contain " + ", ".join(missing))
-        return v
+        return _validate_password_complexity(v)
 
 class UserLogin(_Input):
     # No complexity check here: a login only has to match the stored hash, 
@@ -84,16 +91,7 @@ class PasswordChange(_Input):
     @field_validator("new_password")
     @classmethod
     def password_complexity(cls, v: str) -> str:
-        missing = []
-        if not any(c.islower() for c in v):
-            missing.append("a lowercase letter")
-        if not any(c.isupper() for c in v):
-            missing.append("an uppercase letter")
-        if not any(c.isdigit() for c in v):
-            missing.append("a number")
-        if missing:
-            raise ValueError("Password must contain " + ", ".join(missing))
-        return v
+        return _validate_password_complexity(v)
 
 
 # outputs
