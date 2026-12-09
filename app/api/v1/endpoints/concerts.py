@@ -1,4 +1,4 @@
-from datetime import date
+from datetime import date, datetime
 from uuid import UUID
 from fastapi import APIRouter, Depends, status
 from sqlalchemy.orm import Session
@@ -48,6 +48,8 @@ def create_concert(
 ):
     """Create a new concert with the authenticated user as the owner."""
     data = payload.model_dump()
+    if isinstance(data.get("date"), datetime):
+        data["date"] = data["date"].date()
     if data.get("description") is None:
         data["description"] = ""
     if data.get("genre") is None:

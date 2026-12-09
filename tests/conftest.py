@@ -105,6 +105,7 @@ def new_user(**overrides) -> User:
 
 
 def new_concert(owner_id: str, **overrides) -> Concert:
+    capacity = overrides.get("capacity", 100)
     return Concert(**{
         "title": "Test Concert",
         "venue": "Test Venue",
@@ -115,7 +116,8 @@ def new_concert(owner_id: str, **overrides) -> Concert:
         "description": "A test concert.",
         "genre": "Rock",
         "owner_id": owner_id,
-        "capacity": 100,
+        "capacity": capacity,
+        "max_seats_per_user": min(4, capacity),
         "created_at": date(2026, 1, 1),
         "mood": "Happy",  # schema.sql's intended CHECK allows only Sad/Angry/Happy
         **overrides,

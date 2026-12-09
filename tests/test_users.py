@@ -1,5 +1,6 @@
 """Integration tests for the profile API: HTTP -> FastAPI -> SQLAlchemy -> real Postgres."""
 import uuid
+from datetime import date, datetime
 
 import pytest
 from fastapi.testclient import TestClient
@@ -7,7 +8,9 @@ from fastapi.testclient import TestClient
 from app.api.deps import get_current_user
 from app.api.v1.endpoints import users
 from app.core.security import hash_password, verify_password
+from app.models.comment import Comment
 from app.models.concert import Concert
+from app.models.invoice import Invoice
 from app.models.user import User
 
 # Exactly the fields each response may contain, so an accidental leak (like
@@ -46,6 +49,11 @@ def test_read_me_includes_email_but_not_password_hash(client, me):
 def test_me_routes_require_login(anon_client):
     assert anon_client.get("/api/v1/users/me").status_code == 401
     assert anon_client.patch("/api/v1/users/me", json={"bio": "x"}).status_code == 401
+    assert anon_client.put(
+        "/api/v1/users/me/password",
+        json={"current_password": "OldPass123!", "new_password": "NewPass456!"},
+    ).status_code == 401
+    assert anon_client.delete("/api/v1/users/me").status_code == 401
 
 
 def test_update_changes_only_the_fields_sent(client, me, db):
@@ -143,6 +151,10 @@ def test_change_password_rejects_wrong_current_password(client, me, db):
 
 def test_delete_me_removes_user_and_owned_concerts(client, me, db, make_concert):
     owned_concert = make_concert(owner_id=me.id)
+    other_concert = make_concert(capacity=50, reserved_count=3)
+    db.add(Invoice(concert_id=other_concert.id, user_id=me.id, seats=3, created_at=date(2026, 1, 1)))
+    db.flush()
+
     user_id = me.id
     concert_id = owned_concert.id
 
@@ -150,6 +162,28 @@ def test_delete_me_removes_user_and_owned_concerts(client, me, db, make_concert)
     assert res.status_code == 204
     assert db.get(User, user_id) is None
     assert db.get(Concert, concert_id) is None
+    db.refresh(other_concert)
+    assert other_concert.reserved_count == 0
+
+
+def test_user_activity_returns_comment_history(anon_client, db, me, make_concert):
+    concert = make_concert(title="Activity Show")
+    db.add(Comment(
+        concert_id=concert.id,
+        user_id=me.id,
+        text="Can't wait!",
+        created_at=datetime(2026, 10, 1, 18, 0),
+    ))
+    db.flush()
+
+    res = anon_client.get(f"/api/v1/users/{me.id}/activity")
+    assert res.status_code == 200
+    body = res.json()
+    assert len(body) == 1
+    assert body[0]["username"] == me.username
+    assert body[0]["comment_text"] == "Can't wait!"
+    assert body[0]["concert_id"] == concert.id
+    assert body[0]["concert_title"] == "Activity Show"
 
 
 @pytest.mark.parametrize("body", [{"name": ""}, {"name": "x" * 101}, {"bio": "x" * 501}])
