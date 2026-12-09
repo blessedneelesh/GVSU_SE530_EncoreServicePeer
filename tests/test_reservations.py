@@ -128,12 +128,21 @@ def test_per_user_cap_is_per_user_not_global(client_as, make_user, make_concert,
 
 # ---------------------------------------------------------------- rejections (nothing may change)
 
-@pytest.mark.parametrize("body", [{"seats": 0}, {"seats": 5}, {"seats": -1}, {"seats": 2.5}, {"seats": "two"}, {}])
+@pytest.mark.parametrize("body", [{"seats": 0}, {"seats": -1}, {"seats": 2.5}, {"seats": "two"}, {}])
 def test_invalid_seat_counts_are_422(client, db, make_concert, body):
     concert = make_concert()
 
     assert client.post(url(concert.id), json=body).status_code == 422
     assert seats_held(db, concert.id) == 0
+
+
+def test_custom_max_seats_per_user_is_enforced(client, db, booker, make_concert):
+    concert = make_concert(capacity=20, max_seats_per_user=6)
+
+    assert client.post(url(concert.id), json={"seats": 6}).status_code == 201
+    assert seats_held(db, concert.id, booker.id) == 6
+    assert client.post(url(concert.id), json={"seats": 1}).status_code == 409
+    assert seats_held(db, concert.id, booker.id) == 6
 
 
 def test_sold_out_is_409_and_changes_nothing(client, db, booker, make_concert, make_user, hold_seats):

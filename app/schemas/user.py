@@ -64,9 +64,36 @@ class UserLogin(_Input):
         return v.lower()
 
 class UserUpdate(_Input):
-    """Profile edits. Only the field sent are changed (use exclude_unset=True)."""
+    """Profile edits. Only the fields sent are changed (use exclude_unset=True)."""
     name: Name | None = None
+    username: Username | None = None
+    email: EmailStr | None = None
     bio: Bio | None = None
+
+    @field_validator("email")
+    @classmethod
+    def lowercase_email(cls, v: str | None) -> str | None:
+        return v.lower() if v is not None else v
+
+
+class PasswordChange(_Input):
+    """Change the authenticated user's password."""
+    current_password: str = Field(min_length=1, max_length=128)
+    new_password: Password
+
+    @field_validator("new_password")
+    @classmethod
+    def password_complexity(cls, v: str) -> str:
+        missing = []
+        if not any(c.islower() for c in v):
+            missing.append("a lowercase letter")
+        if not any(c.isupper() for c in v):
+            missing.append("an uppercase letter")
+        if not any(c.isdigit() for c in v):
+            missing.append("a number")
+        if missing:
+            raise ValueError("Password must contain " + ", ".join(missing))
+        return v
 
 
 # outputs

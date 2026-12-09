@@ -1,13 +1,17 @@
 """Profile routes: view and edit your own profile, view someone else's public profile."""
 from uuid import UUID
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, Response, status
+from sqlalchemy import func
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 from app.api.deps import get_current_user
+from app.core.security import hash_password, verify_password
 from app.db.session import get_db
 from app.models.user import User
 from app.models.comment import Comment
 from app.models.concert import Concert
-from app.schemas.user import UserPublic, UserResponse, UserUpdate
+from app.models.invoice import Invoice
+from app.schemas.user import PasswordChange, UserPublic, UserResponse, UserUpdate
 
 router = APIRouter(prefix="/users", tags=["users"])
 
@@ -27,13 +31,92 @@ def update_me(
     db: Session = Depends(get_db),
 ) -> User:
     # exclude_unset: fields the client didn't send stay as they are.
-    # exclude_none: an explicit null also means "no change", because name and bio
+    # exclude_none: an explicit null also means "no change", because these
     # are NOT NULL columns. Send "" to clear a bio.
-    for field, value in payload.model_dump(exclude_unset=True, exclude_none=True).items():
+    updates = payload.model_dump(exclude_unset=True, exclude_none=True)
+
+    if "username" in updates and updates["username"] != current_user.username:
+        existing_username = (
+            db.query(User)
+            .filter(User.username == updates["username"], User.id != current_user.id)
+            .first()
+        )
+        if existing_username:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Username is already taken.",
+            )
+
+    if "email" in updates and updates["email"] != current_user.email:
+        existing_email = (
+            db.query(User)
+            .filter(User.email == updates["email"], User.id != current_user.id)
+            .first()
+        )
+        if existing_email:
+            raise HTTPException(
+                status_code=status.HTTP_409_CONFLICT,
+                detail="Email address is already in use.",
+            )
+
+    for field, value in updates.items():
         setattr(current_user, field, value)
-    db.commit()
+
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise HTTPException(
+            status_code=status.HTTP_409_CONFLICT,
+            detail="Username or email address is already in use.",
+        )
+
     db.refresh(current_user)
     return current_user
+
+
+@router.put("/me/password", status_code=status.HTTP_200_OK)
+def change_password(
+    payload: PasswordChange,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> dict[str, str]:
+    if not verify_password(payload.current_password, current_user.password_hash):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect.",
+        )
+
+    current_user.password_hash = hash_password(payload.new_password)
+    db.commit()
+    return {"message": "Password updated successfully."}
+
+
+@router.delete("/me", status_code=status.HTTP_204_NO_CONTENT)
+def delete_me(
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+) -> Response:
+    """Permanently delete the authenticated user's account and registration from the database."""
+    # Release any seats the user reserved on other concerts before deleting their reservations.
+    reserved_by_concert = (
+        db.query(Invoice.concert_id, func.sum(Invoice.seats))
+        .filter(Invoice.user_id == current_user.id)
+        .group_by(Invoice.concert_id)
+        .all()
+    )
+    for concert_id, seat_total in reserved_by_concert:
+        concert = db.get(Concert, concert_id)
+        if concert is not None and concert.owner_id != current_user.id:
+            concert.reserved_count = max(0, concert.reserved_count - int(seat_total or 0))
+
+    # Concerts reference users.id with ON DELETE RESTRICT, so remove owned concerts first.
+    db.query(Concert).filter(Concert.owner_id == current_user.id).delete(synchronize_session=False)
+
+    # Deleting the user cascades to user_roles, refresh_tokens, revoked_tokens, reservations, and comments.
+    db.delete(current_user)
+    db.commit()
+    return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.get("/{user_id}", response_model=UserPublic)

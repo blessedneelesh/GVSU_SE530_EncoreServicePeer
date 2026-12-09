@@ -7,8 +7,8 @@ from app.api.deps import get_current_user
 from app.db.session import get_db
 from app.models.concert import Concert
 from app.models.user import User
-from app.schemas.concert import ConcertCreate
-from app.services.concert_service import get_concert_by_id, cancel_concert
+from app.schemas.concert import ConcertCreate, ConcertUpdate
+from app.services.concert_service import get_concert_by_id, cancel_concert, update_concert
 from app.services.integrations.weather import get_weather_for_venue
 
 router = APIRouter(prefix="/concerts", tags=["concerts"])
@@ -21,8 +21,13 @@ def create_concert(
     current_user: User = Depends(get_current_user),
 ):
     """Create a new concert with the authenticated user as the owner."""
+    data = payload.model_dump()
+    if data.get("description") is None:
+        data["description"] = ""
+    if data.get("genre") is None:
+        data["genre"] = "Other"
     concert = Concert(
-        **payload.model_dump(),
+        **data,
         owner_id=current_user.id,
         created_at=date.today(),  # Fixes the created_at NOT NULL constraint violation
     )
@@ -30,6 +35,23 @@ def create_concert(
     db.commit()
     db.refresh(concert)
     return concert
+
+
+@router.put("/{concert_id}", status_code=status.HTTP_200_OK)
+@router.patch("/{concert_id}", status_code=status.HTTP_200_OK)
+def update_existing_concert(
+    concert_id: UUID,
+    payload: ConcertUpdate,
+    db: Session = Depends(get_db),
+    current_user: User = Depends(get_current_user),
+):
+    """Update a concert's details (only the concert owner is authorized)."""
+    return update_concert(
+        db=db,
+        concert_id=str(concert_id),
+        current_user_id=current_user.id,
+        payload=payload,
+    )
 
 
 @router.get("/", status_code=status.HTTP_200_OK)

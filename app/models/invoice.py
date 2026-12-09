@@ -14,5 +14,5 @@ class Invoice(Base):
     created_at: Mapped[date] = mapped_column(Date, nullable=False, default=date.today)
 
     __table_args__ = (
-        CheckConstraint("seats > 0 AND seats <= 4", name="chk_seats_limit"),
+        CheckConstraint("seats > 0", name="chk_seats_limit"),
     )

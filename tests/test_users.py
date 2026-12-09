@@ -6,6 +6,9 @@ from fastapi.testclient import TestClient
 
 from app.api.deps import get_current_user
 from app.api.v1.endpoints import users
+from app.core.security import hash_password, verify_password
+from app.models.concert import Concert
+from app.models.user import User
 
 # Exactly the fields each response may contain, so an accidental leak (like
 # password_hash, or email on a public profile) fails the test.
@@ -66,13 +69,76 @@ def test_update_empty_bio_clears_it(client):
 
 
 @pytest.mark.parametrize("body", [
-    {"email": "new@example.com"},
-    {"username": "new_name"},
     {"is_active": False},
     {"password_hash": "x"},
 ])
 def test_update_rejects_fields_that_are_not_editable(client, body):
     assert client.patch("/api/v1/users/me", json=body).status_code == 422
+
+
+def test_update_name_username_and_email(client, me, db):
+    res = client.patch(
+        "/api/v1/users/me",
+        json={
+            "name": "  Luigi  ",
+            "username": "luigi_99",
+            "email": "LUIGI@Example.com",
+        },
+    )
+    assert res.status_code == 200
+    body = res.json()
+    assert body["name"] == "Luigi"
+    assert body["username"] == "luigi_99"
+    assert body["email"] == "luigi@example.com"
+    db.refresh(me)
+    assert me.name == "Luigi"
+    assert me.username == "luigi_99"
+    assert me.email == "luigi@example.com"
+
+
+def test_update_rejects_duplicate_username_and_email(client, make_user):
+    other = make_user(username="taken_user", email="taken@example.com")
+
+    res_username = client.patch("/api/v1/users/me", json={"username": other.username})
+    assert res_username.status_code == 409
+
+    res_email = client.patch("/api/v1/users/me", json={"email": other.email})
+    assert res_email.status_code == 409
+
+
+def test_change_password_updates_hash(client, me, db):
+    me.password_hash = hash_password("OldPass123")
+    db.commit()
+
+    res = client.put(
+        "/api/v1/users/me/password",
+        json={"current_password": "OldPass123", "new_password": "NewPass456"},
+    )
+    assert res.status_code == 200
+    db.refresh(me)
+    assert verify_password("NewPass456", me.password_hash) is True
+
+
+def test_change_password_rejects_wrong_current_password(client, me, db):
+    me.password_hash = hash_password("OldPass123")
+    db.commit()
+
+    res = client.put(
+        "/api/v1/users/me/password",
+        json={"current_password": "WrongPass1", "new_password": "NewPass456"},
+    )
+    assert res.status_code == 400
+
+
+def test_delete_me_removes_user_and_owned_concerts(client, me, db, make_concert):
+    owned_concert = make_concert(owner_id=me.id)
+    user_id = me.id
+    concert_id = owned_concert.id
+
+    res = client.delete("/api/v1/users/me")
+    assert res.status_code == 204
+    assert db.get(User, user_id) is None
+    assert db.get(Concert, concert_id) is None
 
 
 @pytest.mark.parametrize("body", [{"name": ""}, {"name": "x" * 101}, {"bio": "x" * 501}])

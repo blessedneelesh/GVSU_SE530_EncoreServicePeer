@@ -15,7 +15,7 @@ BASE = "/api/v1/concerts"
 # adding a column later doesn't break these tests, but dropping one does.
 CONCERT_KEYS = {
     "id", "title", "venue", "city", "state", "date", "time", "description", "genre",
-    "owner_id", "capacity", "reserved_count", "image_url", "cancelled", "created_at", "mood",
+    "owner_id", "capacity", "max_seats_per_user", "reserved_count", "image_url", "cancelled", "created_at", "mood",
 }
 
 
@@ -133,6 +133,19 @@ def test_create_rejects_non_positive_capacity(client, capacity):
     assert res.status_code == 422
 
 
+def test_create_accepts_custom_max_seats_per_user(client):
+    res = client.post(f"{BASE}/", json=valid_payload(capacity=20, max_seats_per_user=6))
+
+    assert res.status_code == 201
+    assert res.json()["max_seats_per_user"] == 6
+
+
+def test_create_rejects_max_seats_exceeding_capacity(client):
+    res = client.post(f"{BASE}/", json=valid_payload(capacity=5, max_seats_per_user=6))
+
+    assert res.status_code == 422
+
+
 @pytest.mark.parametrize("missing", ["title", "venue", "city", "state", "date", "time", "capacity", "mood"])
 def test_create_rejects_missing_required_field(client, missing):
     payload = valid_payload()
@@ -244,6 +257,72 @@ def test_cancel_requires_authentication(anon_client, db, make_concert):
     assert res.status_code == 401
     db.refresh(concert)
     assert concert.cancelled is False
+
+
+# ---------------------------------------------------------------- PUT / PATCH update
+
+def test_update_by_owner_persists_updated_fields(client, db, owner, make_concert):
+    concert = make_concert(owner_id=owner.id, title="Old Title", venue="Old Venue", mood="Happy", capacity=100)
+
+    res = client.put(
+        f"{BASE}/{concert.id}",
+        json={
+            "title": "New Title",
+            "venue": "New Venue",
+            "city": "Austin",
+            "state": "TX",
+            "date": "2099-12-25",
+            "time": "21:30",
+            "capacity": 250,
+            "mood": "Sad",
+            "description": "Updated description",
+            "genre": "Jazz",
+            "image_url": "https://example.com/updated.jpg",
+        },
+    )
+
+    assert res.status_code == 200
+    body = res.json()
+    assert body["title"] == "New Title"
+    assert body["venue"] == "New Venue"
+    assert body["city"] == "Austin"
+    assert body["state"] == "TX"
+    assert body["capacity"] == 250
+    assert body["mood"] == "Sad"
+    assert body["description"] == "Updated description"
+    assert body["genre"] == "Jazz"
+    assert body["image_url"] == "https://example.com/updated.jpg"
+    db.refresh(concert)
+    assert concert.title == "New Title"
+    assert concert.date == date(2099, 12, 25)
+
+
+def test_update_by_non_owner_returns_403_and_changes_nothing(make_client, db, owner, make_user, make_concert):
+    concert = make_concert(owner_id=owner.id, title="Original Title")
+    intruder = make_user(username="intruder")
+
+    res = make_client(intruder).patch(f"{BASE}/{concert.id}", json={"title": "Hacked Title"})
+
+    assert res.status_code == 403
+    db.refresh(concert)
+    assert concert.title == "Original Title"
+
+
+def test_update_capacity_below_reserved_count_returns_409(client, owner, make_concert):
+    concert = make_concert(owner_id=owner.id, capacity=100, reserved_count=10)
+
+    res = client.patch(f"{BASE}/{concert.id}", json={"capacity": 5})
+
+    assert res.status_code == 409
+
+
+def test_update_requires_authentication(anon_client, make_concert):
+    concert = make_concert(title="Original")
+
+    res = anon_client.put(f"{BASE}/{concert.id}", json={"title": "Updated"})
+
+    assert res.status_code == 401
+
 
 
 # ---------------------------------------------------------------- GET location-weather
