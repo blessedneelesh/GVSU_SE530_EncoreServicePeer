@@ -30,5 +30,13 @@ services:
     ports:
       - "8000:8000"
 
+  frontend:
+    image: ghcr.io/blessedneelesh/gvsu_se530_encorefrontend:latest
+    restart: always
+    depends_on:
+      - api
+    ports:
+      - "5173:80"
+
 volumes:
   postgres_data:
